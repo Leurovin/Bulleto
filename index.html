@@ -431,6 +431,18 @@ input,select,textarea{background:#fff;border-color:#d5dbe7;border-radius:8px}
 .j8 button.on{background:var(--pri);border-color:var(--pri);color:#fff}
 .j8 button.on span{color:#dbe6f5}
 @media print{.j8{display:none}}
+
+/* ============ Version 3.5.0 ============ */
+.filtres{padding:10px 12px}
+.filtres select,.filtres input[type=date]{width:auto;min-width:0}
+.filtres .fl{margin:0;color:inherit;font-size:13px}
+.barre.lot{background:#f4f7fb;border-radius:8px;padding:6px 8px}
+.note-c.termine{opacity:.7}
+.badge.dos{background:#e6eefc;color:#1d4aa8;font-weight:700}
+.badge.fin{background:#e3f4ea;color:#1b6b3a}
+.n-sel{width:auto;margin:0 2px}
+label.cb{display:flex;gap:6px;align-items:center;margin:3px 0;color:inherit;font-weight:400}
+label.cb input{width:auto}
 </style>
 </head>
 <body>
@@ -589,17 +601,42 @@ function pushOp(op) {
   op.oid = nid('o'); DB.queue.push(op); applyOp(op); dbSave(); majEtat(); syncSoon();
 }
 /* Modifications : effet immédiat sur la copie locale, envoi au serveur dès que possible. */
+/* Dossier inconnu saisi dans une ligne, une note, une répétition ou un scénario : le serveur le crée « À valider ». */
+function dossierLocal(code) {
+  code = String(code || '').trim().toUpperCase();
+  if (!/^[A-Z]{2,5}\d{2}$/.test(code)) return;
+  var connu = (S.opsTous || S.ops || []).some(function (o) { return o.split(' - ')[0].trim().toUpperCase() === code; });
+  if (connu) return;
+  S.ops = (S.ops || []).concat([code]); S.opsTous = (S.opsTous || []).concat([code]);
+  S.dosAttente = S.dosAttente || {}; S.dosAttente[code] = 1;
+}
+function verifierDossiersCrees() {
+  var att = S.dosAttente || {}, codes = Object.keys(att);
+  if (!codes.length) return;
+  AS('dossiersParametres').then(function (p) {
+    if (!p) return;
+    S.ops = p.operationsActives || p.operations || S.ops; S.opsTous = p.operations || S.opsTous;
+    codes.forEach(function (c) {
+      if ((p.avalider || []).some(function (o) { return o.split(' - ')[0].trim().toUpperCase() === c; })) {
+        toast('Nouveau dossier « ' + c + ' » créé : à valider. Retrouvez-le dans Suivi dossier, menu Dossiers, « Voir et renommer les dossiers », pour lui donner son nom complet.', 'ok');
+      }
+      delete S.dosAttente[c];
+    });
+  });
+}
 function mutAdd(o) {
   var lib = String(o.Libelle || '').trim();
   if (!lib) { toast('Le libellé est obligatoire.', 'err'); return Promise.resolve(undefined); }
   var l = { ID: nid('L'), Date: o.Date, Signe: o.Signe || '.', Libelle: lib, Dossier: String(o.Dossier || '').trim().toUpperCase(), Prio: pPrio(o.Prio),
     Urgent: o.Urgent ? 'oui' : '', Heure: o.Heure || '', RepId: '', RefDossier: '', Origine: 'MANUEL', LienId: '', Cree: '', Modifie: '', Attention: o.Attention ? 'oui' : '' };
+  dossierLocal(l.Dossier);
   pushOp({ t: 'addL', l: l });
   return Promise.resolve(l);
 }
 function mutMod(id, c) {
   var l = findL(id); if (!l) { toast('Ligne introuvable.', 'err'); return Promise.resolve(undefined); }
   if (c.Libelle !== undefined && !String(c.Libelle).trim()) { toast('Le libellé est obligatoire.', 'err'); return Promise.resolve(undefined); }
+  if (c.Dossier) dossierLocal(c.Dossier);
   pushOp({ t: 'modL', id: id, c: c, base: l.Modifie || '' });
   return Promise.resolve({ ligne: l, avert: '' });
 }
@@ -610,7 +647,8 @@ function mutNote(n) {
   if (!n.Date) { toast('La date de rattachement est obligatoire.', 'err'); return Promise.resolve(undefined); }
   var note = { ID: n.ID, Type: n.Type, Titre: n.Titre.trim(), Date: n.Date, Participants: n.Participants || '', OrdreJour: n.OrdreJour || '', Texte: n.Texte || '',
     Statut: n.Statut || 'Programmé', EventId: n.EventId || '', Cree: '', Modifie: '',
-    HeureDebut: n.HeureDebut || '', HeureFin: n.HeureFin || '', Lieu: n.Lieu || '', Contexte: n.Contexte || '', Actions: typeof n.Actions === 'string' ? n.Actions : JSON.stringify(n.Actions || []) };
+    HeureDebut: n.HeureDebut || '', HeureFin: n.HeureFin || '', Lieu: n.Lieu || '', Contexte: n.Contexte || '', Dossier: String(n.Dossier || '').trim().toUpperCase(), Actions: typeof n.Actions === 'string' ? n.Actions : JSON.stringify(n.Actions || []) };
+  dossierLocal(note.Dossier);
   pushOp({ t: 'noteS', n: note });
   return Promise.resolve(note);
 }
@@ -642,6 +680,7 @@ function sync() {
     (v.conflits || []).forEach(function (c) { toast('« ' + c.libelle + ' » : ' + c.message); });
     if (DB.queue.length) return sync();
     if (avant !== JSON.stringify([DB.lignes, DB.notes, DB.absences, DB.pj])) rafraichir();
+    verifierDossiersCrees();
     return true;
   });
   return syncProm;
@@ -903,7 +942,7 @@ function entrer(u, horsLigne) {
   rendreOnglet();                                   // affichage immédiat depuis la copie locale
   if (!horsLigne) {
     sync().then(function () { rendreOnglet(); });
-    AS('dossiersParametres').then(function (p) { if (p) S.ops = p.operationsActives || p.operations || []; });
+    AS('dossiersParametres').then(function (p) { if (p) { S.ops = p.operationsActives || p.operations || []; S.opsTous = p.operations || S.ops; } });
     actualiserAlertes();
     AS('agendaActualiser', addJ(today(), -1), addJ(today(), 30)).then(function (r) {
       if (r && (r.ajoutes || r.retires || r.maj || r.crees)) sync().then(function () { rendreOnglet(); });
@@ -962,7 +1001,7 @@ function chargerAPropos() {
   if (c) { try { S.apropos = JSON.parse(c); majPied(); } catch (e) { /* ignoré */ } }
   transport('aProposInfos', []).then(function (r) { if (r.ok) { S.apropos = r.v; ls('bulleto_apropos', JSON.stringify(r.v)); majPied(); } });
 }
-var VERSION_CLIENT = { version: '3.4.1', date: '27/11/2026 07:49' };
+var VERSION_CLIENT = { version: '3.5.0', date: '30/11/2026 13:32' };
 function infosVersion() { var v = S.apropos; return { version: v && v.version || VERSION_CLIENT.version, date: v && v.date || VERSION_CLIENT.date, historique: v && v.historique || [] }; }
 function majPied() {
   var v = infosVersion();
@@ -1416,6 +1455,70 @@ function imprimerJour() {
   imprimer(h);
 }
 
+/* ============================================================ Export PDF d'une période (agenda, comptes-rendus, absences) */
+function noteImprHtml(n, complet) {
+  var h = '<h2>' + esc(fmtCourt(n.Date)) + ' — ' + esc(n.Type) + ' : ' + esc(n.Titre) + (dossierNote(n) ? ' (' + esc(dossierNote(n)) + ')' : '') + '</h2>' +
+    '<p>' + [n.HeureDebut ? 'de ' + n.HeureDebut + (n.HeureFin ? ' à ' + n.HeureFin : '') : '', n.Lieu, n.Participants ? 'Participants : ' + n.Participants : '', n.Statut].filter(Boolean).map(esc).join(' — ') + '</p>';
+  if (!complet) return h;
+  var pts = odjParse(n.OrdreJour), acts = parseActs(n);
+  if (n.Contexte && n.Contexte.trim()) h += '<p><b>Contexte</b></p><pre>' + esc(n.Contexte) + '</pre>';
+  if (pts.length) h += '<p><b>Ordre du jour</b></p>' + pts.map(function (p) { return '<p>' + (p.f ? '☑' : p.r ? '➜' : '☐') + ' ' + esc(p.t) + (p.r && !p.f ? ' <i>(reporté)</i>' : '') + '</p>'; }).join('');
+  if (n.Texte && n.Texte.trim()) h += '<p><b>Notes</b></p><pre>' + esc(n.Texte) + '</pre>';
+  if (acts.length) h += '<p><b>Pour action</b></p>' + acts.filter(function (a) { return String(a.t || '').trim(); }).map(function (a) { return '<p>' + (actionFaite(a) ? '☑' : '☐') + ' ' + esc(a.t) + (a.d ? ' <i>(planifiée le ' + esc(fmtCourt(a.d)) + ')</i>' : '') + '</p>'; }).join('');
+  return h;
+}
+function exportHtml(o) {
+  var du = o.du, au = o.au, dos = o.dossier, n = 0;
+  var parts = [o.ag ? 'Agenda' : '', o.cr ? 'Comptes-rendus' : '', o.ab ? 'Absences' : ''].filter(Boolean).join(', ');
+  var h = '<h1>' + esc(parts) + ' — du ' + esc(fmtCourt(du)) + ' au ' + esc(fmtCourt(au)) + (dos ? ' — dossier ' + esc(dos) : '') + '</h1>';
+  if (o.ag) {
+    h += '<h2 style="margin-top:0">Agenda</h2>';
+    var signes = 'O.-' + (o.real ? 'X' : '') + (o.autres ? '><A' : '');
+    for (var d = du; d <= au; d = addJ(d, 1)) {
+      var L = DB.lignes.filter(function (l) { return l.Date === d && signes.indexOf(l.Signe) >= 0 && (!dos || String(l.Dossier).toUpperCase() === dos); });
+      var ordre = { 'O': 0, '.': 1, '-': 2, 'X': 3 };
+      L.sort(function (a, b) { var oa = ordre[a.Signe] === undefined ? 4 : ordre[a.Signe], ob = ordre[b.Signe] === undefined ? 4 : ordre[b.Signe]; return oa - ob || (a.Signe === 'O' ? (a.Heure || '').localeCompare(b.Heure || '') : a.Signe === '.' ? triTaches(a, b) : 0); });
+      var fer = ferieNom(d) && !ferieTravaille(d) ? ' — ' + ferieNom(d) : '';
+      if (!L.length && (o.vides === false ? false : true)) { if (!fer) continue; }
+      n += L.length;
+      h += '<h2>' + esc(fmtLong(d)) + esc(fer) + '</h2>' + (L.length ? lignesImpr(L) : '<p class="mut">—</p>');
+    }
+    if (!n) h += '<p>Aucune ligne sur cette période.</p>';
+  }
+  if (o.cr) {
+    var N = DB.notes.filter(function (x) { return x.Date >= du && x.Date <= au && (!dos || dossierNote(x) === dos); }).sort(function (a, b) { return a.Date < b.Date ? -1 : a.Date > b.Date ? 1 : (a.HeureDebut || '').localeCompare(b.HeureDebut || ''); });
+    h += '<h1 style="margin-top:8mm">Comptes-rendus et notes</h1>' + (N.length ? N.map(function (x) { return noteImprHtml(x, o.complet); }).join('') : '<p>Aucun compte-rendu sur cette période.</p>');
+  }
+  if (o.ab) {
+    var A2 = DB.absences.filter(function (a) { return a.DateDebut <= au && (a.DateFin || a.DateDebut) >= du; }).sort(function (a, b) { return a.DateDebut < b.DateDebut ? -1 : 1; });
+    h += '<h2>Absences</h2>' + (A2.length ? '<table>' + A2.map(function (a) {
+      return '<tr><td>' + esc(fmtCourt(a.DateDebut)) + (a.HeureDebut ? ' ' + esc(a.HeureDebut) : '') + '</td><td>' + (a.DateFin && a.DateFin !== a.DateDebut ? 'au ' + esc(fmtCourt(a.DateFin)) : '') + (a.HeureFin ? ' ' + esc(a.HeureFin) : '') + '</td><td>' + esc(a.Motif || '') + '</td></tr>'; }).join('') + '</table>' : '<p>Aucune absence sur cette période.</p>');
+  }
+  return h;
+}
+function modalExport(def) {
+  def = def || {};
+  var js = (dObj(today()).getDay() + 6) % 7, lundi = addJ(today(), -js);
+  var du = def.du || lundi, au = def.au || addJ(lundi, 6);
+  var cb = function (id, txt, on) { return '<label class="cb"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '> ' + txt + '</label>'; };
+  var b = ouvrir('<h3>Exporter en PDF</h3><p class="aide">Choisissez le contenu et la période. La fenêtre d\'impression de votre appareil s\'ouvre : sélectionnez « Enregistrer au format PDF » comme imprimante.</p>' +
+    '<div class="grille"><div><label>Du</label><input type="date" id="x_du" value="' + esc(du) + '"></div><div><label>Au</label><input type="date" id="x_au" value="' + esc(au) + '"></div>' +
+    '<div class="plein"><label>Contenu à exporter</label>' + cb('x_ag', 'Agenda : RDV et tâches, jour par jour', def.ag !== false && !def.cr) + cb('x_cr', 'Notes et comptes-rendus', !!def.cr) + cb('x_ab', 'Absences', false) + '</div>' +
+    '<div class="plein"><label>Options</label>' + cb('x_real', 'Agenda : inclure les tâches réalisées', true) + cb('x_aut', 'Agenda : inclure les tâches reportées, avancées et annulées', false) + cb('x_vide', 'Agenda : sauter les jours vides', true) + cb('x_comp', 'Comptes-rendus : contenu complet (ordre du jour, notes, actions)', true) + '</div>' +
+    '<div class="plein"><label>Dossier (facultatif : seulement ce dossier)</label><input id="x_dos" list="dlOps" value="' + esc(def.dossier || '') + '" placeholder="Ex. AF27" autocomplete="off">' + opsDatalist() + '</div></div>' +
+    '<div class="btns"><button class="pri" id="x_ok">Générer le PDF</button></div>');
+  $('#x_ok', b).onclick = function () {
+    var o = { du: $('#x_du', b).value, au: $('#x_au', b).value, ag: $('#x_ag', b).checked, cr: $('#x_cr', b).checked, ab: $('#x_ab', b).checked,
+      real: $('#x_real', b).checked, autres: $('#x_aut', b).checked, vides: $('#x_vide', b).checked, complet: $('#x_comp', b).checked, dossier: $('#x_dos', b).value.trim().toUpperCase() };
+    if (!o.du || !o.au) return toast('Indiquez les deux dates.', 'err');
+    if (o.au < o.du) return toast('La date de fin est avant la date de début.', 'err');
+    if ((dObj(o.au) - dObj(o.du)) / 86400000 > 366) return toast('Période trop longue : un an au maximum.', 'err');
+    if (!o.ag && !o.cr && !o.ab) return toast('Cochez au moins un contenu à exporter.', 'err');
+    toast('Préparation du document…');
+    ensureRange(o.du, o.au).then(function () { imprimer(exportHtml(o)); });
+  };
+}
+
 /* ============================================================ En retard */
 function vueRetard() {
   ensureWindow(today()).then(function () {
@@ -1515,6 +1618,7 @@ function modalScen(sc) {
     if (!o.Libelles.trim()) { toast('Indiquez au moins une tâche à créer.', 'err'); return false; }
     return A('scenarioSauver', o).then(function (x) {
       if (!x) return false;
+      dossierLocal(o.Dossier); verifierDossiersCrees();
       if (x.scenario && x.scenario.ID) sc = Object.assign({}, sc, { ID: x.scenario.ID });
       toast('Scénario enregistré : ' + x.ajoutees + ' tâche(s) ajoutée(s), ' + x.retirees + ' retirée(s).', 'ok'); vueScen(); return true;
     });
@@ -1634,27 +1738,118 @@ function modalRep(r) {
     var o = { Libelle: $('#r_lib', b).value, Dossier: $('#r_dos', b).value, Prio: $('#r_prio', b).value, Urgent: $('#r_urg', b).checked, Freq: $('#r_freq', b).value, Pas: $('#r_pas', b).value,
       JourSemaine: lireJ(b, 'r_js'), Exclus: lireJ(b, 'r_ex'), JourMois: $('#r_jm', b).value, Debut: $('#r_deb', b).value, FinMode: $('#r_fm', b).value, FinNb: $('#r_nb', b).value, FinDate: $('#r_fin', b).value, WE: $('#r_we', b).checked, Heure: $('#r_h', b).value };
     return (n ? A('repetitionCreer', o) : A('repetitionModifier', r.ID, o)).then(function (x) {
-      if (!x) return false; if (n && x.repetition) { r = x.repetition; n = false; } toast(x.generees + ' occurrence(s) créée(s).', 'ok'); if (S.tab === 'rep') vueRep(); else sync().then(function () { if (S.tab === 'jour') chargerJour(); }); actualiserAlertes(); return true;
+      if (!x) return false; dossierLocal(o.Dossier); verifierDossiersCrees(); if (n && x.repetition) { r = x.repetition; n = false; } toast(x.generees + ' occurrence(s) créée(s).', 'ok'); if (S.tab === 'rep') vueRep(); else sync().then(function () { if (S.tab === 'jour') chargerJour(); }); actualiserAlertes(); return true;
     });
   });
 }
 
 /* ============================================================ Notes et comptes-rendus */
+/* ============================================================ Notes et comptes-rendus : recherche, filtres, tri, actions en lot */
+var NOTE_TRIS = [['dateD', 'Date : récentes d\'abord'], ['dateA', 'Date : anciennes d\'abord'], ['titre', 'Titre (A à Z)'], ['dossier', 'Dossier (A à Z)'], ['statut', 'Statut']];
+function nf() { return S.nf || (S.nf = { q: '', type: '', statut: '', dossier: '', du: '', au: '', tri: 'dateD' }); }
+function dossierNote(n) { return String(n.Dossier || '').trim().toUpperCase(); }
+function notesFiltrees() {
+  var f = nf(), q = f.q.trim().toLowerCase(), ord = { 'Programmé': 0, 'Rédigé': 1, 'Terminé': 2 };
+  var r = DB.notes.filter(function (n) {
+    if (f.type && n.Type !== f.type) return false;
+    if (f.statut === 'ouverts' ? n.Statut === 'Terminé' : (f.statut && n.Statut !== f.statut)) return false;
+    if (f.dossier === '(aucun)' ? dossierNote(n) : (f.dossier && dossierNote(n) !== f.dossier)) return false;
+    if (f.du && n.Date < f.du) return false;
+    if (f.au && n.Date > f.au) return false;
+    if (q && [n.Titre, n.Type, n.Dossier, n.Participants, n.OrdreJour, n.Texte, n.Lieu, n.Contexte, n.Actions].join(' ').toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  });
+  var dd = function (a, b) { return a.Date < b.Date ? 1 : a.Date > b.Date ? -1 : (b.HeureDebut || '').localeCompare(a.HeureDebut || ''); };
+  r.sort(function (a, b) {
+    if (f.tri === 'dateA') return -dd(a, b);
+    if (f.tri === 'titre') return String(a.Titre).localeCompare(String(b.Titre), 'fr') || dd(a, b);
+    if (f.tri === 'dossier') return dossierNote(a).localeCompare(dossierNote(b)) || dd(a, b);
+    if (f.tri === 'statut') return (ord[a.Statut] || 0) - (ord[b.Statut] || 0) || dd(a, b);
+    return dd(a, b);
+  });
+  return r;
+}
+function carteNote(n, sel) {
+  var pts = odjParse(n.OrdreJour).filter(function (p) { return !p.f && !p.r; }).length, ao = actionsOuvertes(n);
+  return '<div class="carte note-c' + (n.Statut === 'Terminé' ? ' termine' : '') + '" data-id="' + esc(n.ID) + '"><div class="barre" style="margin:0">' +
+    '<input type="checkbox" class="n-sel" title="Sélectionner" aria-label="Sélectionner"' + (sel ? ' checked' : '') + '><b style="flex:1;min-width:140px">' + esc(n.Titre) + '</b>' +
+    '<span class="badge">' + esc(n.Type) + '</span><span class="badge">' + esc(fmtCourt(n.Date)) + '</span>' +
+    (dossierNote(n) ? '<span class="badge dos" title="Dossier">' + esc(dossierNote(n)) + '</span>' : '') +
+    (n.Auto === 'oui' ? '<span class="badge auto" title="Préparé automatiquement depuis votre agenda">Préparé</span>' : '') +
+    '<span class="badge' + (n.Statut === 'Terminé' ? ' fin' : '') + '">' + esc(n.Statut) + '</span><button data-open="' + esc(n.ID) + '">Ouvrir</button></div>' +
+    '<div class="mut">' + [n.HeureDebut ? 'de ' + n.HeureDebut + (n.HeureFin ? ' à ' + n.HeureFin : '') : '', n.Lieu, n.Participants, pts ? pts + ' point(s) non vu(s)' : '', ao ? ao + ' action(s) à faire' : ''].filter(Boolean).map(esc).join(' — ') + '</div></div>';
+}
+function listeNotes() {
+  var r = notesFiltrees(); S.notes = r;
+  S.nSel = S.nSel || {};
+  Object.keys(S.nSel).forEach(function (id) { if (!r.some(function (n) { return n.ID === id; })) delete S.nSel[id]; });
+  var nb = Object.keys(S.nSel).length;
+  $('#n_liste').innerHTML = r.length ? r.map(function (n) { return carteNote(n, !!S.nSel[n.ID]); }).join('') : '<div class="carte vide">Aucun compte-rendu ne correspond.</div>';
+  $('#n_nb').textContent = r.length + ' résultat(s)' + (nb ? ' — ' + nb + ' sélectionné(s)' : '');
+  $('#n_all').checked = !!r.length && nb === r.length;
+  $$('.n-lot').forEach(function (b) { b.disabled = !nb; });
+}
 function vueNotes() {
-  var q = (S.qNotes || '').trim().toLowerCase();
-  var r = DB.notes.filter(function (n) { return !q || [n.Titre, n.Type, n.Participants, n.OrdreJour, n.Texte, n.Lieu, n.Contexte, n.Actions].join(' ').toLowerCase().indexOf(q) >= 0; })
-    .sort(function (a, b) { return a.Date < b.Date ? 1 : -1; });
-  S.notes = r;
-  var h = '<div class="barre"><h2 style="flex:1">Notes et comptes-rendus</h2><input id="n_q" type="search" placeholder="Rechercher…" value="' + esc(S.qNotes || '') + '">' +
-    '<button id="n_rdv">Programmer un CR depuis un RDV</button><button class="pri" id="n_new">+ Nouvelle note</button></div>';
-  h += r.length ? r.map(function (n) {
-    return '<div class="carte"><div class="barre" style="margin:0"><b style="flex:1">' + esc(n.Titre) + '</b><span class="badge">' + esc(n.Type) + '</span><span class="badge">' + esc(fmtCourt(n.Date)) + '</span>' + (n.Auto === 'oui' ? '<span class="badge auto" title="Préparé automatiquement depuis votre agenda">Préparé</span>' : '') + '<span class="mut">' + esc(n.Statut) + (actionsOuvertes(n) ? ' — ' + actionsOuvertes(n) + ' action(s) à faire' : '') + '</span><button data-open="' + esc(n.ID) + '">Ouvrir</button></div>' +
-      '<div class="mut">' + [n.HeureDebut ? 'de ' + n.HeureDebut + (n.HeureFin ? ' à ' + n.HeureFin : '') : '', n.Lieu, n.Participants].filter(Boolean).map(esc).join(' — ') + '</div></div>'; }).join('') : '<div class="carte vide">Aucune note.</div>';
+  var f = nf(), dos = {};
+  DB.notes.forEach(function (n) { if (dossierNote(n)) dos[dossierNote(n)] = 1; });
+  var opt = function (v, t, cur) { return '<option value="' + esc(v) + '"' + (cur === v ? ' selected' : '') + '>' + esc(t) + '</option>'; };
+  var h = '<div class="barre"><h2 style="flex:1">Notes et comptes-rendus</h2><button id="n_exp" title="Exporter en PDF une période">Exporter en PDF…</button><button id="n_rdv">Programmer un CR depuis un RDV</button><button class="pri" id="n_new">+ Nouvelle note</button></div>' +
+    '<div class="carte filtres"><div class="barre" style="margin:0 0 8px"><input id="n_q" type="search" placeholder="Rechercher (titre, dossier, participants, notes…)" value="' + esc(f.q) + '" style="flex:1;min-width:200px">' +
+    '<select id="n_ftype" title="Type"><option value="">Tous les types</option>' + TYPES_NOTE.map(function (t) { return opt(t, t, f.type); }).join('') + '</select>' +
+    '<select id="n_fst" title="Statut">' + opt('', 'Tous les statuts', f.statut) + opt('ouverts', 'Non terminés', f.statut) + opt('Programmé', 'Programmé', f.statut) + opt('Rédigé', 'Rédigé', f.statut) + opt('Terminé', 'Terminé', f.statut) + '</select>' +
+    '<select id="n_fdos" title="Dossier">' + opt('', 'Tous les dossiers', f.dossier) + opt('(aucun)', '(sans dossier)', f.dossier) + Object.keys(dos).sort().map(function (c) { return opt(c, c, f.dossier); }).join('') + '</select></div>' +
+    '<div class="barre" style="margin:0"><label class="fl">Du</label><input type="date" id="n_fdu" value="' + esc(f.du) + '"><label class="fl">au</label><input type="date" id="n_fau" value="' + esc(f.au) + '">' +
+    '<select id="n_ftri" title="Tri">' + NOTE_TRIS.map(function (t) { return opt(t[0], t[1], f.tri); }).join('') + '</select><button id="n_fraz" title="Effacer les filtres">Réinitialiser</button></div></div>' +
+    '<div class="barre lot"><label class="fl" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="n_all" style="width:auto"> Tout sélectionner</label><span class="mut" id="n_nb" style="flex:1"></span>' +
+    '<button class="n-lot" id="n_b_term" title="Passer les comptes-rendus sélectionnés au statut Terminé">✓ Terminé</button><button class="n-lot" id="n_b_ouv" title="Rouvrir les comptes-rendus terminés">Rouvrir</button><button class="n-lot" id="n_b_dos">Affecter un dossier…</button><button class="n-lot dng" id="n_b_sup">Supprimer</button></div>' +
+    '<div id="n_liste"></div>';
   $('#vue').innerHTML = h;
+  listeNotes();
   $('#n_new').onclick = function () { modalNote(null, today()); };
   $('#n_rdv').onclick = modalNoteDepuisRdv;
-  $('#n_q').onkeydown = function (e) { if (e.key === 'Enter') { S.qNotes = this.value; vueNotes(); } };
-  $('#vue').onclick = function (e) { var o = e.target.closest('[data-open]'); if (o) modalNote(S.notes.filter(function (x) { return x.ID === o.dataset.open; })[0]); };
+  $('#n_exp').onclick = function () { var g = nf(); modalExport({ cr: true, ag: false, du: g.du, au: g.au, dossier: g.dossier && g.dossier !== '(aucun)' ? g.dossier : '' }); };
+  var maj = function () { S.nSel = {}; listeNotes(); };
+  $('#n_q').oninput = function () { nf().q = this.value; maj(); };
+  [['n_ftype', 'type'], ['n_fst', 'statut'], ['n_fdos', 'dossier'], ['n_fdu', 'du'], ['n_fau', 'au'], ['n_ftri', 'tri']].forEach(function (x) {
+    $('#' + x[0]).onchange = function () { nf()[x[1]] = this.value; if (x[1] === 'tri') listeNotes(); else maj(); };
+  });
+  $('#n_fraz').onclick = function () { S.nf = null; S.nSel = {}; vueNotes(); };
+  $('#n_all').onchange = function () { S.nSel = {}; if (this.checked) S.notes.forEach(function (n) { S.nSel[n.ID] = 1; }); listeNotes(); };
+  $('#n_liste').onchange = function (e) {
+    var c = e.target.closest('.n-sel'); if (!c) return;
+    var id = c.closest('.note-c').dataset.id; if (c.checked) S.nSel[id] = 1; else delete S.nSel[id];
+    listeNotes();
+  };
+  $('#n_liste').onclick = function (e) { var o = e.target.closest('[data-open]'); if (o) modalNote(S.notes.filter(function (x) { return x.ID === o.dataset.open; })[0]); };
+  var choisies = function () { return S.notes.filter(function (n) { return S.nSel[n.ID]; }); };
+  var lot = function (fn, ok) { var c = choisies(); if (!c.length) return; Promise.all(c.map(fn)).then(function () { S.nSel = {}; toast(ok(c.length), 'ok'); vueNotes(); }); };
+  $('#n_b_term').onclick = function () {
+    var c = choisies(); if (!c.length) return;
+    var nv = c.filter(function (n) { return odjParse(n.OrdreJour).some(function (p) { return !p.f && !p.r; }); }).length;
+    confirmer('Passer ' + c.length + ' compte(s)-rendu(s) au statut « Terminé » ?' + (nv ? ' ' + nv + ' ont encore des points à évoquer non vus : ils ne seront plus signalés dans « En retard ».' : ''), 'Terminer').then(function (ok) {
+      if (ok) lot(function (n) { return mutNote(Object.assign({}, n, { Statut: 'Terminé' })); }, function (k) { return k + ' compte(s)-rendu(s) terminé(s).'; });
+    });
+  };
+  $('#n_b_ouv').onclick = function () {
+    lot(function (n) { return n.Statut === 'Terminé' ? mutNote(Object.assign({}, n, { Statut: String(n.Texte || '').trim() ? 'Rédigé' : 'Programmé' })) : Promise.resolve(); }, function (k) { return 'Comptes-rendus terminés rouverts.'; });
+  };
+  $('#n_b_sup').onclick = function () {
+    var c = choisies(); if (!c.length) return;
+    confirmer('Supprimer définitivement ' + c.length + ' compte(s)-rendu(s) et leurs pièces jointes (les documents Drive sont conservés) ?', 'Supprimer').then(function (ok) {
+      if (ok) lot(function (n) { return mutDelNote(n.ID); }, function (k) { return k + ' compte(s)-rendu(s) supprimé(s).'; });
+    });
+  };
+  $('#n_b_dos').onclick = function () {
+    var c = choisies(); if (!c.length) return;
+    var b = ouvrir('<h3>Affecter un dossier</h3><p class="aide">Dossier à appliquer aux ' + c.length + ' compte(s)-rendu(s) sélectionné(s). Laissez vide pour retirer le dossier. Un nouveau code (ex. TE27) sera créé « À valider ».</p>' +
+      '<label>Dossier</label><input id="ad_dos" list="dlOps" placeholder="Ex. AF27" autocomplete="off">' + opsDatalist() + '<div class="btns"><button class="pri" id="ad_ok">Affecter</button></div>');
+    $('#ad_dos', b).focus();
+    var go = function () {
+      var d = $('#ad_dos', b).value.trim().toUpperCase(); fermer();
+      lot(function (n) { return mutNote(Object.assign({}, n, { Dossier: d })); }, function (k) { return k + ' compte(s)-rendu(s) mis à jour' + (d ? ' (dossier ' + d + ')' : ' (dossier retiré)') + '.'; });
+    };
+    $('#ad_ok', b).onclick = go; $('#ad_dos', b).onkeydown = function (e) { if (e.key === 'Enter') go(); };
+  };
 }
 function modalNoteDepuisRdv() {
   A('agendaProchains', 45).then(function (ev) {
@@ -1687,7 +1882,7 @@ function odjSer(arr) { return arr.filter(function (p) { return p.t.trim(); }).ma
 function pointsEnRetard() {
   var res = [];
   DB.notes.forEach(function (n) {
-    if (n.Date >= today() || n.Auto === 'oui') return;
+    if (n.Date >= today() || n.Auto === 'oui' || n.Statut === 'Terminé') return;
     var pts = odjParse(n.OrdreJour), nv = pts.filter(function (p) { return !p.f && !p.r; });
     if (nv.length) res.push({ note: n, pts: pts, nonVus: nv.length });
   });
@@ -1784,8 +1979,9 @@ function modalNote(n, dateDef, nouvelle) {
   var b = ouvrir('<h3>' + (neuf ? 'Nouvelle note' : 'Note') + '</h3>' + autoInfo +
     '<div class="partie" data-np="1"><h4 class="np" title="Réduire ou développer"><span class="chev"></span> 1. Informations sur la réunion</h4><div class="corps"><div class="grille">' +
     '<div><label>Type</label><select id="n_type">' + TYPES_NOTE.map(function (t) { return '<option' + (n.Type === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></div>' +
-    '<div><label>Statut</label><select id="n_st"><option' + (n.Statut === 'Programmé' ? ' selected' : '') + '>Programmé</option><option' + (n.Statut === 'Rédigé' ? ' selected' : '') + '>Rédigé</option></select></div>' +
+    '<div><label>Statut</label><select id="n_st"><option' + (n.Statut === 'Programmé' ? ' selected' : '') + '>Programmé</option><option' + (n.Statut === 'Rédigé' ? ' selected' : '') + '>Rédigé</option><option' + (n.Statut === 'Terminé' ? ' selected' : '') + '>Terminé</option></select></div>' +
     '<div class="plein"><label>Titre</label><input id="n_titre" value="' + esc(n.Titre) + '"></div>' +
+    '<div><label>Dossier</label><input id="n_dos" list="dlOps" value="' + esc(n.Dossier || '') + '" placeholder="Ex. AF27" autocomplete="off">' + opsDatalist() + '</div><div></div>' +
     '<div><label>Date (date de la réunion)</label><input type="date" id="n_date" value="' + esc(n.Date) + '"></div>' +
     '<div><label>Lieu</label><input id="n_lieu" value="' + esc(n.Lieu || '') + '"></div>' +
     '<div><label>Heure de début</label><input type="time" id="n_hd" value="' + esc(n.HeureDebut || '') + '"></div>' +
@@ -1857,7 +2053,7 @@ function modalNote(n, dateDef, nouvelle) {
   };
   var lire = function () {
     return { ID: id, Type: $('#n_type', b).value, Titre: $('#n_titre', b).value, Date: $('#n_date', b).value, Participants: $('#n_part', b).value, OrdreJour: odjSer(odj),
-      Texte: $('#n_txt', b).value, Statut: $('#n_st', b).value, EventId: n.EventId || '', HeureDebut: $('#n_hd', b).value, HeureFin: $('#n_hf', b).value, Lieu: $('#n_lieu', b).value, Contexte: $('#n_ctx', b).value,
+      Texte: $('#n_txt', b).value, Statut: $('#n_st', b).value, EventId: n.EventId || '', HeureDebut: $('#n_hd', b).value, HeureFin: $('#n_hf', b).value, Lieu: $('#n_lieu', b).value, Contexte: $('#n_ctx', b).value, Dossier: $('#n_dos', b).value.trim().toUpperCase(),
       Actions: JSON.stringify(acts.filter(function (a) { return a.t.trim(); })) };
   };
   $('#n_totache', b).onclick = function () {
@@ -1938,7 +2134,7 @@ function rendreDossiers() {
     return true;
   });
   S.dosVisibles = lignes;
-  var h = '<div class="barre"><h2 style="flex:1">Suivi dossier</h2><div class="menu"><button class="mbtn" aria-haspopup="true">Dossiers ▾</button><div class="mpanel"><button id="d_newdos">+ Nouveau dossier</button><button id="d_gerer">Voir et renommer les dossiers</button><button id="d_fin" title="Terminer plusieurs dossiers à la fois">Terminer des dossiers</button><button id="d_term" title="Liste des dossiers terminés">Dossiers terminés</button></div></div>' +
+  var h = '<div class="barre"><h2 style="flex:1">Suivi dossier</h2><div class="menu"><button class="mbtn" aria-haspopup="true">Dossiers ▾</button><div class="mpanel"><button id="d_newdos">+ Nouveau dossier</button><button id="d_gerer">Voir et renommer les dossiers' + (d.params.avalider && d.params.avalider.length ? ' <span class="badge warn">' + d.params.avalider.length + ' à valider</span>' : '') + '</button><button id="d_fin" title="Terminer plusieurs dossiers à la fois">Terminer des dossiers</button><button id="d_term" title="Liste des dossiers terminés">Dossiers terminés</button></div></div>' +
     '<div class="menu"><button class="mbtn" aria-haspopup="true">Fin d\'année' + (d.aTraiter ? ' (' + d.aTraiter + ')' : '') + ' ▾</button><div class="mpanel"><button id="d_mig" title="Reporte les tâches de ' + f.annee + ' sur ' + (+f.annee + 1) + ' avec la bonne numérotation (NO' + String(f.annee).slice(2) + ' devient NO' + p2((+f.annee + 1) % 100) + ')">Migrer sur ' + (+f.annee + 1) + '</button><button id="d_att" title="Tâches annulées, supprimées ou en doublon à traiter à la main">À traiter' + (d.aTraiter ? ' (' + d.aTraiter + ')' : '') + '</button></div></div>' + '<button class="pri" id="d_new">+ Nouvelle tâche</button></div>';
   h += '<div class="carte"><div class="barre" style="margin:0">' +
     '<select id="f_an">' + S.annees.map(function (a) { return '<option' + (a === f.annee ? ' selected' : '') + '>' + a + '</option>'; }).join('') + '</select>' +
@@ -2126,10 +2322,10 @@ function modalGererDossiers() {
       '<div class="barre"><input id="gd_q" placeholder="Rechercher un dossier" style="flex:1"><label style="margin:0;color:inherit;display:inline-flex;gap:5px;align-items:center"><input type="checkbox" id="gd_old" style="width:auto"> Dossiers anciens</label></div>' +
       '<div id="gd_l" style="max-height:55vh;overflow:auto"></div><div class="btns"><button class="pri" id="gd_ok">Fermer</button></div>', true);
     var liste = function () {
-      var v = r.filter(function (o) { return (anciens || o.actif) && (!q || (o.ope + ' ' + o.annees).toLowerCase().indexOf(q) >= 0); });
+      var v = r.filter(function (o) { return (anciens || o.actif || o.avalider) && (!q || (o.ope + ' ' + o.annees).toLowerCase().indexOf(q) >= 0); }).sort(function (a, b) { return (b.avalider ? 1 : 0) - (a.avalider ? 1 : 0); });
       $('#gd_l', b).innerHTML = v.length ? '<table class="tab"><tr><th>Code</th><th>Nom</th><th>Tâches</th><th>Années</th><th></th></tr>' + v.map(function (o) {
-        return '<tr><td><b>' + esc(o.code) + '</b>' + (o.urgent ? ' <span class="badge warn">urgent</span>' : '') + '</td><td>' + esc(o.nom) + '</td><td>' + o.nb + (o.nb ? ' <span class="mut">(' + o.ouvertes + ' ouvertes)</span>' : '') + '</td><td>' + esc(o.annees) + '</td>' +
-          '<td class="act-pic"><button class="ico-b" data-r="' + esc(o.ope) + '" title="Modifier le code ou le nom" aria-label="Modifier">' + ICO.edit + '</button></td></tr>';
+        return '<tr><td><b>' + esc(o.code) + '</b>' + (o.urgent ? ' <span class="badge warn">urgent</span>' : '') + (o.avalider ? ' <span class="badge warn" title="Dossier créé automatiquement : indiquez son nom complet">À valider</span>' : '') + '</td><td>' + esc(o.nom) + '</td><td>' + o.nb + (o.nb ? ' <span class="mut">(' + o.ouvertes + ' ouvertes)</span>' : '') + '</td><td>' + esc(o.annees) + '</td>' +
+          '<td class="act-pic"><button class="ico-b" data-av="' + (o.avalider ? '1' : '') + '" data-r="' + esc(o.ope) + '" title="Modifier le code ou le nom" aria-label="Modifier">' + ICO.edit + '</button></td></tr>';
       }).join('') + '</table>' : '<p class="vide">Aucun dossier.</p>';
     };
     liste();
@@ -2138,13 +2334,13 @@ function modalGererDossiers() {
     $('#gd_ok', b).onclick = function () { fermer(); chargerDossiers(); };
     $('#gd_l', b).onclick = function (e) {
       var x = e.target.closest('[data-r]'); if (!x) return;
-      fermer(); modalRenommerDossier(x.dataset.r);
+      fermer(); modalRenommerDossier(x.dataset.r, !!x.dataset.av);
     };
   });
 }
-function modalRenommerDossier(ope) {
-  var b = ouvrir('<h3>Modifier le dossier</h3><p class="aide">Format : code, puis « - », puis nom (par exemple : AF28 - Achats fournitures). Si vous changez le code, les lignes de l\'agenda et les répétitions qui utilisaient l\'ancien code suivent.</p>' +
-    '<label>Code et nom du dossier</label><input id="rd_ope" value="' + esc(ope) + '" autocomplete="off">' + piedForm('rd'));
+function modalRenommerDossier(ope, avalider) {
+  var b = ouvrir('<h3>Modifier le dossier</h3>' + (avalider ? '<div class="bandeau"><span>Dossier créé automatiquement : indiquez son <b>nom complet</b> (format « TE27 - Théâtre ») puis enregistrez pour le valider.</span></div>' : '') + '<p class="aide">Format : code, puis « - », puis nom (par exemple : AF28 - Achats fournitures). Si vous changez le code, les lignes de l\'agenda et les répétitions qui utilisaient l\'ancien code suivent.</p>' +
+    '<label>Code et nom du dossier</label><input id="rd_ope" value="' + esc(ope) + '" autocomplete="off">' + piedForm('rd', avalider ? '<button id="rd_val" type="button" title="Garder ce nom tel quel">Valider sans nom</button>' : ''));
   formulaire(b, 'rd', function () {
     var v = $('#rd_ope', b).value.replace(/\s+/g, ' ').trim();
     if (!v) { toast('Le nom du dossier ne peut pas être vide.', 'err'); return false; }
@@ -2154,6 +2350,9 @@ function modalRenommerDossier(ope) {
     });
   }, function () { modalGererDossiers(); });
   $('#rd_ope', b).onkeydown = function (e) { if (e.key === 'Enter') $('#rd_ok', b).click(); };
+  if (avalider) $('#rd_val', b).onclick = function () {
+    A('dossierValider', ope).then(function (x) { if (!x) return; S.ops = x.params.operationsActives || x.params.operations || S.ops; S.opsTous = x.params.operations || S.opsTous; toast('Dossier validé.', 'ok'); fermerOv(b.parentNode); });
+  };
   setTimeout(function () { var i = $('#rd_ope', b); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 50);
 }
 

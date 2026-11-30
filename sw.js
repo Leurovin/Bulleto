@@ -1,7 +1,7 @@
 /* Bulleto — service worker (application hors ligne). Version 2.1.1 du 22/11/2026 10:19.
    Met en cache la coquille de l'application ; les échanges avec le serveur (API) ne passent jamais par le cache.
    À chaque nouvelle version : changez le numéro ci-dessous pour renouveler le cache. */
-var VERSION = 'bulleto-3.4.1-271126-0750';
+var VERSION = 'bulleto-3.5.0-301126-1337';
 var COQUILLE = ['./', 'index.html', 'config.js', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (e) {
