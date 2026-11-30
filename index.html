@@ -432,6 +432,10 @@ input,select,textarea{background:#fff;border-color:#d5dbe7;border-radius:8px}
 .j8 button.on span{color:#dbe6f5}
 @media print{.j8{display:none}}
 
+/* ============ Version 3.5.1 ============ */
+header #onglets button:nth-child(8){background:#f0d9a8}header #onglets button:nth-child(9){background:#d9d9d9;--c:#b9b9b9}
+.carte.exp{max-width:720px}
+.x_rc{font-size:13px;padding:4px 10px}
 /* ============ Version 3.5.0 ============ */
 .filtres{padding:10px 12px}
 .filtres select,.filtres input[type=date]{width:auto;min-width:0}
@@ -462,6 +466,7 @@ label.cb input{width:auto}
         <button data-tab="rep">Répétitions</button>
         <button data-tab="scen">Scénarios</button>
         <button data-tab="abs">Absences</button>
+        <button data-tab="export">Export</button>
       </nav>
       <button id="alerte" class="hidden"></button>
       <span id="etat" class="hidden"></span>
@@ -553,10 +558,10 @@ function AD(fn) { return call(fn, [S.tok, S.adm].concat([].slice.call(arguments,
 function P(fn) { return call(fn, [].slice.call(arguments, 1)); }
 
 /* ============================================================ Copie locale et file d'attente (mode hors ligne) */
-var DB = { want: null, debut: '', fin: '', lignes: [], absences: [], notes: [], pj: [], travailles: [], crDelai: 7, queue: [] };
+var DB = { want: null, debut: '', fin: '', lignes: [], absences: [], notes: [], pj: [], travailles: [], crDelai: 1, queue: [] };
 function dbCle() { return 'bulleto_db_' + S.login; }
 function dbLoad() {
-  DB = { want: null, debut: '', fin: '', lignes: [], absences: [], notes: [], pj: [], travailles: [], crDelai: 7, queue: [] };
+  DB = { want: null, debut: '', fin: '', lignes: [], absences: [], notes: [], pj: [], travailles: [], crDelai: 1, queue: [] };
   var s = ls(dbCle());
   if (s) { try { var o = JSON.parse(s); for (var k in o) DB[k] = o[k]; } catch (e) { /* copie illisible : repartir de zéro */ } }
 }
@@ -673,7 +678,7 @@ function sync() {
     var v = r.v, p = v.periode;
     var avant = JSON.stringify([DB.lignes, DB.notes, DB.absences, DB.pj]);
     DB.queue = DB.queue.slice(sent.length);
-    DB.debut = p.debut; DB.fin = p.fin; DB.lignes = p.lignes; DB.absences = p.absences; DB.notes = p.notes; DB.pj = p.pj; DB.travailles = p.travailles || []; DB.crDelai = p.crDelai === undefined ? 7 : p.crDelai;
+    DB.debut = p.debut; DB.fin = p.fin; DB.lignes = p.lignes; DB.absences = p.absences; DB.notes = p.notes; DB.pj = p.pj; DB.travailles = p.travailles || []; DB.crDelai = p.crDelai === undefined ? 1 : p.crDelai;
     DB.queue.forEach(applyOp);        // modifications faites pendant l'envoi
     dbSave(); majEtat(true);
     (v.resultats || []).forEach(function (x) { if (!x.ok) toast('Une modification n\'a pas pu être appliquée : ' + x.msg, 'err'); });
@@ -979,6 +984,7 @@ function rendreOnglet() {
   else if (t === 'rep') vueRep();
   else if (t === 'abs') vueAbs();
   else if (t === 'scen') vueScen();
+  else if (t === 'export') vueExport();
 }
 $('#btnDeco').onclick = function () { deconnecter(false); };
 /* Plein écran : essayé dès le premier clic (le navigateur l'exige), activable ou désactivable avec le bouton de l'en-tête. */
@@ -1001,7 +1007,7 @@ function chargerAPropos() {
   if (c) { try { S.apropos = JSON.parse(c); majPied(); } catch (e) { /* ignoré */ } }
   transport('aProposInfos', []).then(function (r) { if (r.ok) { S.apropos = r.v; ls('bulleto_apropos', JSON.stringify(r.v)); majPied(); } });
 }
-var VERSION_CLIENT = { version: '3.5.0', date: '30/11/2026 13:32' };
+var VERSION_CLIENT = { version: '3.5.2', date: '30/11/2026 13:54' };
 function infosVersion() { var v = S.apropos; return { version: v && v.version || VERSION_CLIENT.version, date: v && v.date || VERSION_CLIENT.date, historique: v && v.historique || [] }; }
 function majPied() {
   var v = infosVersion();
@@ -1496,28 +1502,42 @@ function exportHtml(o) {
   }
   return h;
 }
-function modalExport(def) {
-  def = def || {};
+function vueExport() {
+  var def = S.exportDef || {}; S.exportDef = null;
   var js = (dObj(today()).getDay() + 6) % 7, lundi = addJ(today(), -js);
-  var du = def.du || lundi, au = def.au || addJ(lundi, 6);
+  var prec = S.exportDernier || {};
+  var du = def.du || prec.du || lundi, au = def.au || prec.au || addJ(lundi, 6);
   var cb = function (id, txt, on) { return '<label class="cb"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '> ' + txt + '</label>'; };
-  var b = ouvrir('<h3>Exporter en PDF</h3><p class="aide">Choisissez le contenu et la période. La fenêtre d\'impression de votre appareil s\'ouvre : sélectionnez « Enregistrer au format PDF » comme imprimante.</p>' +
-    '<div class="grille"><div><label>Du</label><input type="date" id="x_du" value="' + esc(du) + '"></div><div><label>Au</label><input type="date" id="x_au" value="' + esc(au) + '"></div>' +
-    '<div class="plein"><label>Contenu à exporter</label>' + cb('x_ag', 'Agenda : RDV et tâches, jour par jour', def.ag !== false && !def.cr) + cb('x_cr', 'Notes et comptes-rendus', !!def.cr) + cb('x_ab', 'Absences', false) + '</div>' +
-    '<div class="plein"><label>Options</label>' + cb('x_real', 'Agenda : inclure les tâches réalisées', true) + cb('x_aut', 'Agenda : inclure les tâches reportées, avancées et annulées', false) + cb('x_vide', 'Agenda : sauter les jours vides', true) + cb('x_comp', 'Comptes-rendus : contenu complet (ordre du jour, notes, actions)', true) + '</div>' +
+  var cr = def.cr !== undefined ? def.cr : (prec.cr !== undefined ? prec.cr : false);
+  var ag = def.cr ? false : (prec.ag !== undefined ? prec.ag : true);
+  var raccourci = function (id, txt) { return '<button type="button" class="x_rc" id="' + id + '">' + txt + '</button>'; };
+  $('#vue').innerHTML = '<div class="barre"><h2 style="flex:1">Export PDF</h2></div><div class="carte exp"><p class="aide">Choisissez le contenu et la période. La fenêtre d\'impression de votre appareil s\'ouvre : sélectionnez « Enregistrer au format PDF » comme imprimante.</p>' +
+    '<div class="grille"><div class="plein"><label>Période</label><div class="barre" style="margin:0 0 6px">' + raccourci('x_sem', 'Cette semaine') + raccourci('x_sem2', 'Semaine prochaine') + raccourci('x_mois', 'Ce mois') + raccourci('x_mois2', 'Mois précédent') + '</div></div>' +
+    '<div><label>Du</label><input type="date" id="x_du" value="' + esc(du) + '"></div><div><label>Au</label><input type="date" id="x_au" value="' + esc(au) + '"></div>' +
+    '<div class="plein"><label>Contenu à exporter</label>' + cb('x_ag', 'Agenda : RDV et tâches, jour par jour', ag) + cb('x_cr', 'Notes et comptes-rendus', cr) + cb('x_ab', 'Absences', !!prec.ab) + '</div>' +
+    '<div class="plein"><label>Options</label>' + cb('x_real', 'Agenda : inclure les tâches réalisées', prec.real !== false) + cb('x_aut', 'Agenda : inclure les tâches reportées, avancées et annulées', !!prec.autres) + cb('x_vide', 'Agenda : sauter les jours vides', prec.vides !== false) + cb('x_comp', 'Comptes-rendus : contenu complet (ordre du jour, notes, actions)', prec.complet !== false) + '</div>' +
     '<div class="plein"><label>Dossier (facultatif : seulement ce dossier)</label><input id="x_dos" list="dlOps" value="' + esc(def.dossier || '') + '" placeholder="Ex. AF27" autocomplete="off">' + opsDatalist() + '</div></div>' +
-    '<div class="btns"><button class="pri" id="x_ok">Générer le PDF</button></div>');
-  $('#x_ok', b).onclick = function () {
-    var o = { du: $('#x_du', b).value, au: $('#x_au', b).value, ag: $('#x_ag', b).checked, cr: $('#x_cr', b).checked, ab: $('#x_ab', b).checked,
-      real: $('#x_real', b).checked, autres: $('#x_aut', b).checked, vides: $('#x_vide', b).checked, complet: $('#x_comp', b).checked, dossier: $('#x_dos', b).value.trim().toUpperCase() };
+    '<div class="btns"><button class="pri" id="x_ok">Générer le PDF</button></div></div>';
+  var fixe = function (a, z) { $('#x_du').value = a; $('#x_au').value = z; };
+  $('#x_sem').onclick = function () { fixe(lundi, addJ(lundi, 6)); };
+  $('#x_sem2').onclick = function () { fixe(addJ(lundi, 7), addJ(lundi, 13)); };
+  var moisDe = function (k) { var d = new Date(); d = new Date(d.getFullYear(), d.getMonth() + k, 1); var f = new Date(d.getFullYear(), d.getMonth() + 1, 0), z = function (n) { return (n < 10 ? '0' : '') + n; };
+    fixe(d.getFullYear() + '-' + z(d.getMonth() + 1) + '-01', f.getFullYear() + '-' + z(f.getMonth() + 1) + '-' + z(f.getDate())); };
+  $('#x_mois').onclick = function () { moisDe(0); };
+  $('#x_mois2').onclick = function () { moisDe(-1); };
+  $('#x_ok').onclick = function () {
+    var o = { du: $('#x_du').value, au: $('#x_au').value, ag: $('#x_ag').checked, cr: $('#x_cr').checked, ab: $('#x_ab').checked,
+      real: $('#x_real').checked, autres: $('#x_aut').checked, vides: $('#x_vide').checked, complet: $('#x_comp').checked, dossier: $('#x_dos').value.trim().toUpperCase() };
     if (!o.du || !o.au) return toast('Indiquez les deux dates.', 'err');
     if (o.au < o.du) return toast('La date de fin est avant la date de début.', 'err');
     if ((dObj(o.au) - dObj(o.du)) / 86400000 > 366) return toast('Période trop longue : un an au maximum.', 'err');
     if (!o.ag && !o.cr && !o.ab) return toast('Cochez au moins un contenu à exporter.', 'err');
+    S.exportDernier = o;
     toast('Préparation du document…');
     ensureRange(o.du, o.au).then(function () { imprimer(exportHtml(o)); });
   };
 }
+function modalExport(def) { S.exportDef = def || null; allerA('export'); }
 
 /* ============================================================ En retard */
 function vueRetard() {
@@ -1973,8 +1993,8 @@ function modalNote(n, dateDef, nouvelle) {
   var acts = parseActs(n).map(function (a) { return { id: a.id, t: a.t, f: actionFaite(a) ? 1 : 0, l: a.l || '', d: a.d || '' }; });
   var autoInfo = '';
   if (n.Auto === 'oui') {
-    var dl = DB.crDelai === undefined ? 7 : DB.crDelai;
-    autoInfo = '<div class="bandeau auto-b"><span>Compte-rendu préparé automatiquement depuis votre agenda.' + (dl > 0 ? ' Il sera supprimé après le <b>' + esc(fmtCourt(addJ(n.Date, dl))) + '</b> si vous ne le modifiez pas.' : ' Il ne sera pas supprimé automatiquement.') + ' Enregistrez-le pour le conserver.</span></div>';
+    var dl = DB.crDelai === undefined ? 1 : DB.crDelai;
+    autoInfo = '<div class="bandeau auto-b"><span>Compte-rendu préparé automatiquement depuis votre agenda.' + (dl > 0 ? ' Il sera supprimé le <b>' + esc(fmtCourt(addJ(n.Date, dl))) + '</b> si vous ne le modifiez pas.' : ' Il ne sera pas supprimé automatiquement.') + ' Enregistrez-le pour le conserver.</span></div>';
   }
   var b = ouvrir('<h3>' + (neuf ? 'Nouvelle note' : 'Note') + '</h3>' + autoInfo +
     '<div class="partie" data-np="1"><h4 class="np" title="Réduire ou développer"><span class="chev"></span> 1. Informations sur la réunion</h4><div class="corps"><div class="grille">' +
@@ -2456,7 +2476,7 @@ function admPanneau(p, b) {
         '<label>Agenda Google importé (RDV)</label>' + (r.agenda ? '<div class="aide">Agenda relié : <b>' + esc(r.agenda.nom) + '</b> (' + esc(r.agenda.id) + ') — <a href="' + esc(r.agenda.urlEmbed) + '" target="_blank" rel="noopener">ouvrir l\'agenda</a></div>' : '<div class="aide">Agenda non accessible : vérifiez le choix ci-dessous.</div>') + '<select id="p_cal"><option value="">Agenda principal</option>' + r.calendriers.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === r.CalendrierId ? ' selected' : '') + '>' + esc(x.nom) + '</option>'; }).join('') + '</select>' +
         (r.UrlApp ? '<label>Adresse de l\'application</label><input readonly value="' + esc(r.UrlApp) + '">' : '') + '<label>Report après une absence : jour ouvré n° (1 = jour de reprise, 2 = lendemain…)</label><input type="number" id="p_jr" min="1" max="10" value="' + esc(r.JourReport) + '">' +
         '<label>Comptes-rendus préparés automatiquement depuis l\'agenda</label><select id="p_cra"><option value="invites"' + (r.CRAutoMode === 'invites' ? ' selected' : '') + '>Réunions avec invités (recommandé)</option><option value="tous"' + (r.CRAutoMode === 'tous' ? ' selected' : '') + '>Tous les événements avec une heure</option><option value="non"' + (r.CRAutoMode === 'non' ? ' selected' : '') + '>Ne pas préparer de compte-rendu</option></select>' +
-        '<label>Supprimer un compte-rendu préparé et non modifié, jours après la réunion (0 = ne jamais supprimer)</label><input type="number" id="p_crd" min="0" max="90" value="' + esc(r.CRDelaiSuppression) + '">' +
+        '<label>Supprimer un compte-rendu préparé et non modifié, jours après la réunion (1 = le lendemain, 0 = ne jamais supprimer)</label><input type="number" id="p_crd" min="0" max="90" value="' + esc(r.CRDelaiSuppression) + '">' +
         '<div class="btns"><button class="pri" id="p_ok">Enregistrer</button></div>';
       $('#p_ok', c).onclick = function () {
         AD('adminParametresEcrire', { ClasseurSourceId: $('#p_cl', c).value, CalendrierId: $('#p_cal', c).value, JourReport: $('#p_jr', c).value, CRAutoMode: $('#p_cra', c).value, CRDelaiSuppression: $('#p_crd', c).value }).then(function (x) { if (x) { toast('Paramètres enregistrés' + (x.nomClasseur ? ' (' + x.nomClasseur + ')' : '') + '.', 'ok'); S.dos = null; } });
