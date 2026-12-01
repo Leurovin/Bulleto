@@ -432,6 +432,10 @@ input,select,textarea{background:#fff;border-color:#d5dbe7;border-radius:8px}
 .j8 button.on span{color:#dbe6f5}
 @media print{.j8{display:none}}
 
+/* ============ Version 3.6.0 ============ */
+.ln .lib small.suivi{display:block;font-size:12px;font-style:italic;color:#6b5a2e;background:#fff8e1;border-radius:4px;padding:1px 6px;margin-top:2px;cursor:pointer;white-space:normal}
+.ln .act button.sv-on{background:#fff1b8}
+.sv-imp{font-size:11px;font-style:italic;color:#444}
 /* ============ Version 3.5.1 ============ */
 header #onglets button:nth-child(8){background:#f0d9a8}header #onglets button:nth-child(9){background:#d9d9d9;--c:#b9b9b9}
 .carte.exp{max-width:720px}
@@ -573,6 +577,7 @@ function nid(p) { return p + uuid().replace(/-/g, '').slice(0, 12); }
 function findL(id) { return DB.lignes.filter(function (l) { return l.ID === id; })[0]; }
 function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
+function suiviNorm(v) { return String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, 300); }
 /* Applique une opération à la copie locale (même règles que le serveur). */
 function applyOp(op) {
   var l, c;
@@ -586,6 +591,7 @@ function applyOp(op) {
     if (c.Urgent !== undefined) l.Urgent = c.Urgent ? 'oui' : '';
     if (c.Attention !== undefined) l.Attention = c.Attention ? 'oui' : '';
     if (c.Heure !== undefined) l.Heure = c.Heure || '';
+    if (c.Suivi !== undefined) l.Suivi = suiviNorm(c.Suivi);
     if (c.Signe !== undefined) l.Signe = c.Signe;
   } else if (op.t === 'delL') {
     DB.lignes = DB.lignes.filter(function (x) { return x.ID !== op.id; });
@@ -633,7 +639,7 @@ function mutAdd(o) {
   var lib = String(o.Libelle || '').trim();
   if (!lib) { toast('Le libellé est obligatoire.', 'err'); return Promise.resolve(undefined); }
   var l = { ID: nid('L'), Date: o.Date, Signe: o.Signe || '.', Libelle: lib, Dossier: String(o.Dossier || '').trim().toUpperCase(), Prio: pPrio(o.Prio),
-    Urgent: o.Urgent ? 'oui' : '', Heure: o.Heure || '', RepId: '', RefDossier: '', Origine: 'MANUEL', LienId: '', Cree: '', Modifie: '', Attention: o.Attention ? 'oui' : '' };
+    Urgent: o.Urgent ? 'oui' : '', Heure: o.Heure || '', RepId: '', RefDossier: '', Origine: 'MANUEL', LienId: '', Cree: '', Modifie: '', Attention: o.Attention ? 'oui' : '', Suivi: suiviNorm(o.Suivi) };
   dossierLocal(l.Dossier);
   pushOp({ t: 'addL', l: l });
   return Promise.resolve(l);
@@ -1007,7 +1013,7 @@ function chargerAPropos() {
   if (c) { try { S.apropos = JSON.parse(c); majPied(); } catch (e) { /* ignoré */ } }
   transport('aProposInfos', []).then(function (r) { if (r.ok) { S.apropos = r.v; ls('bulleto_apropos', JSON.stringify(r.v)); majPied(); } });
 }
-var VERSION_CLIENT = { version: '3.5.2', date: '30/11/2026 13:54' };
+var VERSION_CLIENT = { version: '3.6.0', date: '01/12/2026 08:13' };
 function infosVersion() { var v = S.apropos; return { version: v && v.version || VERSION_CLIENT.version, date: v && v.date || VERSION_CLIENT.date, historique: v && v.historique || [] }; }
 function majPied() {
   var v = infosVersion();
@@ -1256,6 +1262,7 @@ function ligneHtml(l, opts) {
   var sg = l.Signe === 'A' ? '✕' : l.Signe === 'E' ? PIC.rdvfait : esc(l.Signe);
   var act = '';
   if (l.Signe === '.') act += '<button data-act="report" title="Reporter (>)">›</button><button data-act="avance" title="Avancer (<)">‹</button>';
+  act += '<button data-act="suivi" title="' + (l.Suivi ? 'Modifier la note de suivi' : 'Ajouter une note de suivi') + '" class="' + (l.Suivi ? 'sv-on' : '') + '">📝</button>';
   act += '<button data-act="edit" title="Modifier">✎</button>';
   if (l.Signe === 'A') act += '<button data-act="rest" title="Rétablir">↺</button>';
   else if (l.Signe === '.' || l.Signe === '-') act += '<button data-act="annul" title="Annuler (barrer)">⊘</button>';
@@ -1264,7 +1271,7 @@ function ligneHtml(l, opts) {
     '<button class="sg" data-act="' + (l.Signe === 'O' ? 'rdvfait' : l.Signe === 'E' ? 'rdvrest' : 'signe') + '" title="' + (l.Signe === 'O' ? 'Cocher : RDV effectué (il disparaît des RDV actifs)' : l.Signe === 'E' ? 'Décocher : remettre dans les RDV actifs' : 'Changer le signe') + '">' + sg + '</button>' +
     '<span class="pics">' + pictos(l) + '</span>' +
     '<span class="mut">' + esc(l.Heure) + '</span>' +
-    '<span class="lib">' + esc(l.Libelle) + repBadge(l) + (l.Origine === 'REPORT' ? ' <span class="mut">(reporté)</span>' : l.Origine === 'AVANCE' ? ' <span class="mut">(avancé)</span>' : l.RepId ? ' <span class="mut">↻</span>' : '') + '</span>' +
+    '<span class="lib">' + esc(l.Libelle) + repBadge(l) + (l.Suivi ? '<small class="suivi" data-act="suivi" title="Modifier la note de suivi">📝 ' + esc(l.Suivi) + '</small>' : '') + (l.Origine === 'REPORT' ? ' <span class="mut">(reporté)</span>' : l.Origine === 'AVANCE' ? ' <span class="mut">(avancé)</span>' : l.RepId ? ' <span class="mut">↻</span>' : '') + '</span>' +
     '<span class="badge">' + esc(l.Dossier) + '</span><span class="act">' + act + '</span></div>';
 }
 function replie(cle) { return ls('bulleto_rep_' + cle) === '1'; }
@@ -1374,6 +1381,7 @@ function actionLigne(act, id, apres) {
   var fin = function (r) { if (r) { apres(); } };
   if (act === 'signe') return menuSigne(l, apres);
   if (act === 'edit') return modalLigne(l, apres);
+  if (act === 'suivi') return modalSuivi(l, apres);
   if (act === 'report') return demanderDate('Reporter « ' + l.Libelle + ' » à quelle date ?', addJ(l.Date, 1)).then(function (d) { if (d) mutMove(id, d, '>').then(fin); });
   if (act === 'avance') return demanderDate('Avancer « ' + l.Libelle + ' » à quelle date ?', today() < l.Date ? today() : addJ(l.Date, -1)).then(function (d) { if (d) mutMove(id, d, '<').then(fin); });
   if (act === 'rdvfait') return mutMod(id, { Signe: 'E' }).then(fin);
@@ -1395,15 +1403,25 @@ function menuSigne(l, apres) {
     mutMod(l.ID, { Signe: sg }).then(function (r) { if (r) apres(); });
   };
 }
+function modalSuivi(l, apres) {
+  var b = ouvrir('<h3>Note de suivi</h3><p class="aide">' + esc(l.Libelle) + '</p><label>Quelques mots (300 caractères au plus)</label><textarea id="sv_txt" rows="3" maxlength="300" placeholder="Ex. Relancé par mail le 01/12, en attente de réponse">' + esc(l.Suivi || '') + '</textarea>' +
+    piedForm('sv', l.Suivi ? '<button class="dng" id="sv_eff" type="button">Effacer la note</button>' : ''));
+  $('#sv_txt', b).focus();
+  formulaire(b, 'sv', function () {
+    return mutMod(l.ID, { Suivi: $('#sv_txt', b).value }).then(function (r) { if (r) { toast('Note de suivi enregistrée.', 'ok'); apres(); } return !!r; });
+  });
+  var e = $('#sv_eff', b); if (e) e.onclick = function () { mutMod(l.ID, { Suivi: '' }).then(function (r) { if (r) { fermerOv(b.parentNode); toast('Note de suivi effacée.', 'ok'); apres(); } }); };
+}
 function modalLigne(l, apres) {
   var b = ouvrir('<h3>Modifier la ligne</h3><div class="grille"><div class="plein"><label>Libellé</label><input id="e_lib" value="' + esc(l.Libelle) + '"></div>' +
     '<div><label>Dossier</label><input id="e_dos" list="dlOps" value="' + esc(l.Dossier) + '"></div><div><label>Priorité</label><select id="e_niv">' +
     NIVEAUX.map(function (p) { return '<option value="' + p[0] + '"' + (niveauDe(l) === p[0] ? ' selected' : '') + '>' + p[1] + '</option>'; }).join('') + '</select></div>' +
-    '<div><label>Heure</label><input type="time" id="e_h" value="' + esc(l.Heure) + '"></div></div>' + opsDatalist() +
+    '<div><label>Heure</label><input type="time" id="e_h" value="' + esc(l.Heure) + '"></div>' +
+    '<div class="plein"><label>Note de suivi (quelques mots)</label><input id="e_sv" maxlength="300" value="' + esc(l.Suivi || '') + '" placeholder="Ex. Relancé le 01/12, en attente de réponse"></div></div>' + opsDatalist() +
     piedForm('e'));
   formulaire(b, 'e', function () {
     var nv = niveauVers($('#e_niv', b).value);
-    return mutMod(l.ID, { Libelle: $('#e_lib', b).value, Dossier: $('#e_dos', b).value, Prio: nv.Prio, Urgent: nv.Urgent, Attention: nv.Attention, Heure: $('#e_h', b).value }).then(function (r) { if (r) { toast('Ligne enregistrée.', 'ok'); apres(); return true; } return false; });
+    return mutMod(l.ID, { Libelle: $('#e_lib', b).value, Dossier: $('#e_dos', b).value, Prio: nv.Prio, Urgent: nv.Urgent, Attention: nv.Attention, Heure: $('#e_h', b).value, Suivi: $('#e_sv', b).value }).then(function (r) { if (r) { toast('Ligne enregistrée.', 'ok'); apres(); return true; } return false; });
   });
 }
 
@@ -1442,7 +1460,7 @@ function imprimer(html) {
 function lignesImpr(arr) {
   return '<table>' + arr.map(function (l) {
     return '<tr><td class="s">' + esc(l.Signe === 'A' ? '✕' : l.Signe) + '</td><td class="p">' + (l.Urgent === 'oui' ? '!' : l.Prio ? '★' : '') + (l.Attention === 'oui' ? ' ⚠' : '') + '</td><td class="h">' + esc(l.Heure) + '</td>' +
-      '<td' + (l.Signe === 'A' ? ' class="barre-txt"' : '') + '>' + esc(l.Libelle) + '</td><td class="d">' + esc(l.Dossier) + '</td></tr>'; }).join('') + '</table>';
+      '<td' + (l.Signe === 'A' ? ' class="barre-txt"' : '') + '>' + esc(l.Libelle) + (l.Suivi ? '<div class="sv-imp">' + esc(l.Suivi) + '</div>' : '') + '</td><td class="d">' + esc(l.Dossier) + '</td></tr>'; }).join('') + '</table>';
 }
 function imprimerJour() {
   var j = S.jour, L = j.lignes;
