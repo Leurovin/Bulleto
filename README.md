@@ -1,1 +1,1 @@
-Bulleto (PWA)
+Bulleto
