@@ -1013,7 +1013,7 @@ function chargerAPropos() {
   if (c) { try { S.apropos = JSON.parse(c); majPied(); } catch (e) { /* ignoré */ } }
   transport('aProposInfos', []).then(function (r) { if (r.ok) { S.apropos = r.v; ls('bulleto_apropos', JSON.stringify(r.v)); majPied(); } });
 }
-var VERSION_CLIENT = { version: '3.6.0', date: '01/12/2026 08:13' };
+var VERSION_CLIENT = { version: '3.6.1', date: '02/12/2026 06:50' };
 function infosVersion() { var v = S.apropos; return { version: v && v.version || VERSION_CLIENT.version, date: v && v.date || VERSION_CLIENT.date, historique: v && v.historique || [] }; }
 function majPied() {
   var v = infosVersion();
@@ -1337,7 +1337,14 @@ function cablerJour() {
   $('#jPrec').onclick = function () { S.date = addJ(S.date, -1); chargerJour(); };
   $('#jSuiv').onclick = function () { S.date = addJ(S.date, 1); chargerJour(); };
   $('#jAuj').onclick = function () { S.date = today(); chargerJour(); };
-  $('#jDate').onchange = function () { if (this.value) { S.date = this.value; chargerJour(); } };
+  /* Saisie au clavier : on attend que la date soit complète (année à 4 chiffres) et que la frappe s'arrête, sinon la page se recharge dès « 0002 » et empêche de taper l'année. */
+  var tDate = null, appliquerDate = function (el) {
+    var v = el.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
+    var an = +v.slice(0, 4); if (an < 1990 || an > 2100 || v === S.date) return;
+    S.date = v; chargerJour();
+  };
+  $('#jDate').oninput = function () { var el = this; clearTimeout(tDate); tDate = setTimeout(function () { appliquerDate(el); }, 900); };
+  $('#jDate').onchange = function () { clearTimeout(tDate); appliquerDate(this); };
   $('#jImp').onclick = imprimerJour;
   $('#jRdv').onclick = function () {
     serveurPret().then(function () { return A('agendaActualiser', S.date, S.date); }).then(function (r) { if (r) { toast('RDV actualisés (' + r.ajoutes + ' ajouté(s), ' + r.retires + ' retiré(s)).', 'ok'); sync().then(chargerJour); } });
