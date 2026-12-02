@@ -439,6 +439,9 @@ input,select,textarea{background:#fff;border-color:#d5dbe7;border-radius:8px}
 .act-plan input.a_d{width:auto;min-width:0}
 .act-plan button{font-size:13px;padding:4px 10px}
 form.ajout select[name=cr]{max-width:210px}
+/* Version 3.8.1 : « CR » sur la même ligne que Dossier, Priorité, Heure, Répétition */
+@media(min-width:701px){.ajout .l1{grid-template-columns:130px 120px 105px 180px minmax(150px,1fr)}}
+.ajout .l1 select[name=cr]{max-width:none;width:100%}
 /* ============ Version 3.6.0 ============ */
 .ln .lib small.suivi{display:block;font-size:12px;font-style:italic;color:#6b5a2e;background:#fff8e1;border-radius:4px;padding:1px 6px;margin-top:2px;cursor:pointer;white-space:normal}
 .ln .act button.sv-on{background:#fff1b8}
@@ -1021,7 +1024,7 @@ function chargerAPropos() {
   if (c) { try { S.apropos = JSON.parse(c); majPied(); } catch (e) { /* ignoré */ } }
   transport('aProposInfos', []).then(function (r) { if (r.ok) { S.apropos = r.v; ls('bulleto_apropos', JSON.stringify(r.v)); majPied(); } });
 }
-var VERSION_CLIENT = { version: '3.8.0', date: '02/12/2026 09:50' };
+var VERSION_CLIENT = { version: '3.8.1', date: '02/12/2026 10:50' };
 function infosVersion() { var v = S.apropos; return { version: v && v.version || VERSION_CLIENT.version, date: v && v.date || VERSION_CLIENT.date, historique: v && v.historique || [] }; }
 function majPied() {
   var v = infosVersion();
