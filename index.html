@@ -215,7 +215,7 @@ header #onglets button{flex:none;border:0;font-size:14px}
 .bloc h3 .afficher input{width:auto}
 .partie{border:1px solid var(--bord);border-radius:10px;padding:8px 10px;margin-bottom:10px;background:#fffef9}
 .partie h4{margin:0 0 6px;color:var(--pri);font-size:14px}
-.act-row{display:grid;grid-template-columns:24px 1fr auto auto;gap:6px;align-items:center;margin-bottom:4px}
+.act-row{display:grid;grid-template-columns:24px 1fr auto;gap:6px;align-items:center;margin-bottom:8px}
 .act-row.fait .a_t{text-decoration:line-through;color:var(--mut)}
 .act-row input[type=checkbox]{width:auto}
 .accueil{display:grid;grid-template-columns:minmax(300px,1.1fr) 1fr;gap:12px;align-items:start}
@@ -432,6 +432,11 @@ input,select,textarea{background:#fff;border-color:#d5dbe7;border-radius:8px}
 .j8 button.on span{color:#dbe6f5}
 @media print{.j8{display:none}}
 
+/* ============ Version 3.7.0 ============ */
+.act-plan{grid-column:2 / -1;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.act-plan input.a_d{width:auto;min-width:0}
+.act-plan button{font-size:13px;padding:4px 10px}
+form.ajout select[name=cr]{max-width:210px}
 /* ============ Version 3.6.0 ============ */
 .ln .lib small.suivi{display:block;font-size:12px;font-style:italic;color:#6b5a2e;background:#fff8e1;border-radius:4px;padding:1px 6px;margin-top:2px;cursor:pointer;white-space:normal}
 .ln .act button.sv-on{background:#fff1b8}
@@ -592,6 +597,7 @@ function applyOp(op) {
     if (c.Attention !== undefined) l.Attention = c.Attention ? 'oui' : '';
     if (c.Heure !== undefined) l.Heure = c.Heure || '';
     if (c.Suivi !== undefined) l.Suivi = suiviNorm(c.Suivi);
+    if (c.Date !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(c.Date)) l.Date = c.Date;
     if (c.Signe !== undefined) l.Signe = c.Signe;
   } else if (op.t === 'delL') {
     DB.lignes = DB.lignes.filter(function (x) { return x.ID !== op.id; });
@@ -1013,7 +1019,7 @@ function chargerAPropos() {
   if (c) { try { S.apropos = JSON.parse(c); majPied(); } catch (e) { /* ignoré */ } }
   transport('aProposInfos', []).then(function (r) { if (r.ok) { S.apropos = r.v; ls('bulleto_apropos', JSON.stringify(r.v)); majPied(); } });
 }
-var VERSION_CLIENT = { version: '3.6.2', date: '02/12/2026 07:10' };
+var VERSION_CLIENT = { version: '3.7.0', date: '02/12/2026 09:09' };
 function infosVersion() { var v = S.apropos; return { version: v && v.version || VERSION_CLIENT.version, date: v && v.date || VERSION_CLIENT.date, historique: v && v.historique || [] }; }
 function majPied() {
   var v = infosVersion();
@@ -1308,7 +1314,7 @@ function rendreJour() {
   }
   h += onglets8Jours(j.date);
   h += '<div class="carte nouv"><div class="nouv-titre">✎ Nouvelle ligne</div><form class="ajout" id="fAjout" autocomplete="off">' +
-    '<div class="l1"><input name="dos" list="dlOps" placeholder="Dossier"><select name="niv" title="Priorité"><option value="">Normal</option><option value="P">★ Prio</option><option value="U">! Urgent</option><option value="A">⚠ Attention</option></select><input name="heure" type="time"><select name="rep" title="Répéter cette tâche"><option value="">↻ Pas de répétition</option><option value="JOUR">↻ Chaque jour ouvré</option><option value="SEMAINE">↻ Chaque semaine</option><option value="MOIS_JOUR">↻ Chaque mois</option><option value="AN">↻ Chaque année</option><option value="PERSO">↻ Personnalisée…</option></select></div><div class="l2"><select name="signe" title="Signe"><option value=".">. À faire</option><option value="-">- Info</option><option value="O">O RDV</option></select><input name="lib" placeholder="Écrivez ici la nouvelle ligne…" required><button class="pri">Ajouter</button></div></form>' + opsDatalist() + '</div>';
+    '<div class="l1"><input name="dos" list="dlOps" placeholder="Dossier"><select name="niv" title="Priorité"><option value="">Normal</option><option value="P">★ Prio</option><option value="U">! Urgent</option><option value="A">⚠ Attention</option></select><input name="heure" type="time"><select name="rep" title="Répéter cette tâche"><option value="">↻ Pas de répétition</option><option value="JOUR">↻ Chaque jour ouvré</option><option value="SEMAINE">↻ Chaque semaine</option><option value="MOIS_JOUR">↻ Chaque mois</option><option value="AN">↻ Chaque année</option><option value="PERSO">↻ Personnalisée…</option></select><select name="cr" title="Inscrire cette tâche, avec sa date de programmation, dans la rubrique Pour action d\'un compte-rendu">' + optionsCR() + '</select></div><div class="l2"><select name="signe" title="Signe"><option value=".">. À faire</option><option value="-">- Info</option><option value="O">O RDV</option></select><input name="lib" placeholder="Écrivez ici la nouvelle ligne…" required><button class="pri">Ajouter</button></div></form>' + opsDatalist() + '</div>';
   h += bloc('RDV', 'rdv', rdv, 'Aucun RDV.', 'rdv',
     '<label class="afficher" onclick="event.stopPropagation()"><input type="checkbox" id="j_rdvfait"' + (voirFaits ? ' checked' : '') + '> Afficher les RDV effectués' + (!voirFaits && rdvFaits.length ? ' (' + rdvFaits.length + ' masqué' + (rdvFaits.length > 1 ? 's' : '') + ')' : '') + '</label>', rdvActifs.length);
   h += bloc('À faire', 'faire', faire, 'Rien à faire ce jour.', 'faire');
@@ -1358,9 +1364,14 @@ function cablerJour() {
     e.preventDefault(); var f = e.target;
     var nv = niveauVers(f.niv.value);
     if (f.rep.value && f.signe.value === '.') return creerAvecRepetition(f, nv);
-    mutAdd({ Date: S.date, Signe: f.signe.value, Libelle: f.lib.value, Dossier: f.dos.value, Prio: nv.Prio, Urgent: nv.Urgent, Attention: nv.Attention, Heure: f.heure.value }).then(function (r) { if (r) chargerJour(); });
+    var crId = f.signe.value === '.' ? f.cr.value : '';
+    mutAdd({ Date: S.date, Signe: f.signe.value, Libelle: f.lib.value, Dossier: f.dos.value, Prio: nv.Prio, Urgent: nv.Urgent, Attention: nv.Attention, Heure: f.heure.value }).then(function (r) {
+      if (!r) return;
+      if (crId && inscrireDansCR(crId, r)) toast('Tâche inscrite dans le compte-rendu (programmée le ' + fmtCourt(r.Date) + ').', 'ok');
+      chargerJour();
+    });
   };
-  var f = $('#fAjout'); var majRep = function () { var ok = f.signe.value === '.'; f.rep.disabled = !ok; if (!ok) f.rep.value = ''; };
+  var f = $('#fAjout'); var majRep = function () { var ok = f.signe.value === '.'; f.rep.disabled = !ok; if (!ok) f.rep.value = ''; f.cr.disabled = !ok; if (!ok) f.cr.value = ''; };
   f.signe.onchange = majRep; majRep();
   var jf = $('#jFerie');
   if (jf) jf.onclick = function () {
@@ -1747,6 +1758,21 @@ function vueRep() {
     };
   });
 }
+/* Comptes-rendus proposés pour inscrire une tâche : de 30 jours avant à 60 jours après aujourd'hui, du plus proche au plus ancien. */
+function optionsCR() {
+  var du = addJ(today(), -30), au = addJ(today(), 60);
+  var r = DB.notes.filter(function (n) { return n.Date >= du && n.Date <= au && n.Statut !== 'Terminé'; }).sort(function (a, b) { return a.Date < b.Date ? 1 : a.Date > b.Date ? -1 : 0; });
+  return '<option value="">📋 Aucun CR</option>' + r.map(function (n) { return '<option value="' + esc(n.ID) + '">' + esc(fmtCourt(n.Date) + ' — ' + n.Titre) + '</option>'; }).join('');
+}
+/* Ajoute la tâche (avec sa date de programmation) dans « Pour action » du compte-rendu. */
+function inscrireDansCR(noteId, ligne) {
+  var n = DB.notes.filter(function (x) { return x.ID === noteId; })[0]; if (!n) return false;
+  var acts = parseActs(n);
+  if (acts.some(function (a) { return a.l === ligne.ID; })) return true;
+  acts.push({ id: nid('a'), t: ligne.Libelle, f: 0, l: ligne.ID, d: ligne.Date });
+  mutNote(Object.assign({}, n, { Actions: JSON.stringify(acts) }));
+  return true;
+}
 function creerAvecRepetition(f, nv) {
   var d = S.date, jsem = ((dObj(d).getDay() + 6) % 7) + 1;
   var o = { Libelle: f.lib.value, Dossier: f.dos.value, Prio: nv.Prio, Urgent: nv.Urgent, Heure: f.heure.value, Freq: f.rep.value, Pas: '1', JourSemaine: String(jsem), JourMois: String(+d.slice(8)),
@@ -2047,31 +2073,47 @@ function modalNote(n, dateDef, nouvelle) {
   $$('.partie', b).forEach(function (pt) { pt.classList.toggle('reduit', ls('bulleto_np_' + pt.dataset.np) === '1'); });
   $$('h4.np', b).forEach(function (h) { h.onclick = function () { var pt = h.parentNode; var r = !pt.classList.contains('reduit'); pt.classList.toggle('reduit', r); ls('bulleto_np_' + pt.dataset.np, r ? '1' : '0'); }; });
   var id = neuf ? '' : n.ID;
+  var dateBase = function () { var nd = $('#n_date', b).value; return nd && nd > today() ? nd : today(); };
+  var lundiSuivant = function () { var d = addJ(today(), 1); while (dObj(d).getDay() !== 1) d = addJ(d, 1); return d; };
   var rendreActs = function () {
     $('#n_acts', b).innerHTML = acts.length ? acts.map(function (a, i) {
-      return '<div class="act-row' + (a.f ? ' fait' : '') + '" data-i="' + i + '"><input type="checkbox" class="a_f" title="Fait"' + (a.f ? ' checked' : '') + '><input class="a_t" value="' + esc(a.t) + '" placeholder="Action à mener…">' +
-        (a.l ? '<span class="badge" title="Tâche planifiée">📅 ' + esc(fmtCourt(a.d)) + '</span>' : '<button class="a_plan" title="Planifier cette action en tâche">📅 Planifier</button>') +
-        '<button class="a_del dng" title="Retirer">✕</button></div>';
+      var l = a.l ? findL(a.l) : null, plan = !!(a.l && a.d); if (l && l.Date) a.d = l.Date;   /* la date affichée est celle de la tâche, même si elle a été déplacée ailleurs */
+      var chips = '<button type="button" class="a_q" data-q="1" title="' + esc(fmtLong(addJ(today(), 1))) + '">Demain</button><button type="button" class="a_q" data-q="L" title="' + esc(fmtLong(lundiSuivant())) + '">Lundi</button><button type="button" class="a_q" data-q="7" title="' + esc(fmtLong(addJ(today(), 7))) + '">+ 1 sem.</button>';
+      return '<div class="act-row' + (a.f ? ' fait' : '') + '" data-i="' + i + '"><input type="checkbox" class="a_f" title="Fait"' + (a.f ? ' checked' : '') + '><input class="a_t" value="' + esc(a.t) + '" placeholder="Action à mener…"><button class="a_del dng" title="Retirer">✕</button>' +
+        '<div class="act-plan">' + (plan ? '<span class="badge" title="Tâche inscrite dans l\'agenda à cette date">📅 ' + esc(fmtLong(a.d)) + (l && l.Signe === 'X' ? ' — faite' : '') + '</span>' : '<span class="mut">Non planifiée</span>') +
+        '<input type="date" class="a_d" value="' + esc(plan ? a.d : '') + '" title="Date de programmation"><button type="button" class="a_plan" title="' + (plan ? 'Déplacer la tâche à cette date' : 'Inscrire cette action dans l\'agenda à cette date') + '">' + (plan ? 'Déplacer' : '📅 Planifier') + '</button>' + (plan ? '' : chips) + '</div></div>';
     }).join('') : '<div class="vide">Aucune action. Ajoutez celles à mener à l\'issue de la réunion.</div>';
   };
   rendreActs();
+  var planifierAction = function (a, d) {
+    if (!a.t.trim()) { toast('Écrivez d\'abord l\'action.', 'err'); return; }
+    if (!d) { toast('Choisissez une date.', 'err'); return; }
+    var l = a.l ? findL(a.l) : null;
+    var fin = function (x) {
+      if (!x) return;
+      a.l = x.ID; a.d = d; rendreActs();
+      toast('Tâche programmée le ' + fmtCourt(d) + ' et inscrite dans le compte-rendu.', 'ok');
+      if (b.parentNode._garde) b.parentNode._garde.save();      /* enregistre la note : la date de programmation y est inscrite */
+    };
+    if (l) return mutMod(l.ID, { Date: d, Signe: l.Signe === 'X' ? 'X' : '.' }).then(function (x) { fin(x ? l : null); });
+    var dos = $('#n_dos', b).value.trim().toUpperCase(); if (!dos) { var m = $('#n_titre', b).value.match(/\b([A-Z]{2,5}\d{2})\b/); if (m) dos = m[1]; }
+    mutAdd({ Date: d, Signe: '.', Libelle: a.t.trim(), Dossier: dos }).then(fin);
+  };
   $('#n_addact', b).onclick = function () { acts.push({ id: nid('a'), t: '', f: 0, l: '', d: '' }); rendreActs(); var t = $$('.a_t', b); if (t.length) t[t.length - 1].focus(); };
   $('#n_acts', b).oninput = function (e) { var r = e.target.closest('.act-row'); if (r && e.target.classList.contains('a_t')) acts[+r.dataset.i].t = e.target.value; };
+  $('#n_acts', b).onkeydown = function (e) { if (e.key === 'Enter' && e.target.classList.contains('a_d')) { e.preventDefault(); var r = e.target.closest('.act-row'); planifierAction(acts[+r.dataset.i], e.target.value); } };
   $('#n_acts', b).onclick = function (e) {
     var r = e.target.closest('.act-row'); if (!r) return; var a = acts[+r.dataset.i];
     if (e.target.classList.contains('a_f')) {
       a.f = e.target.checked ? 1 : 0; r.classList.toggle('fait', !!a.f);
       var l = a.l ? findL(a.l) : null; if (l && l.Signe !== 'A') mutMod(l.ID, { Signe: a.f ? 'X' : '.' });
     } else if (e.target.classList.contains('a_del')) { acts.splice(+r.dataset.i, 1); rendreActs(); }
-    else if (e.target.classList.contains('a_plan')) {
-      if (!a.t.trim()) return toast('Écrivez d\'abord l\'action.', 'err');
-      demanderDate('Planifier « ' + a.t.slice(0, 60) + ' » à quelle date ?', $('#n_date', b).value >= today() ? $('#n_date', b).value : today()).then(function (d) {
-        if (!d) return;
-        var dos = ''; var m = $('#n_titre', b).value.match(/\b([A-Z]{2,3}\d{2})\b/); if (m) dos = m[1];
-        mutAdd({ Date: d, Signe: '.', Libelle: a.t.trim(), Dossier: dos }).then(function (x) {
-          if (!x) return; a.l = x.ID; a.d = d; rendreActs(); toast('Tâche planifiée le ' + fmtCourt(d) + '. Pensez à enregistrer la note.', 'ok');
-        });
-      });
+    else if (e.target.classList.contains('a_q')) {
+      var q = e.target.dataset.q; planifierAction(a, q === 'L' ? lundiSuivant() : addJ(today(), +q));
+    } else if (e.target.classList.contains('a_plan')) {
+      var dv = $('.a_d', r).value || (a.d ? '' : addJ(dateBase(), dateBase() === today() ? 1 : 0));
+      if (!$('.a_d', r).value && !a.d) $('.a_d', r).value = dv;
+      planifierAction(a, dv);
     }
   };
   var lirePj = function () {
