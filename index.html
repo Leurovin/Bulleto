@@ -438,10 +438,8 @@ input,select,textarea{background:#fff;border-color:#d5dbe7;border-radius:8px}
 .act-plan{grid-column:2 / -1;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .act-plan input.a_d{width:auto;min-width:0}
 .act-plan button{font-size:13px;padding:4px 10px}
-form.ajout select[name=cr]{max-width:210px}
 /* Version 3.8.1 : « CR » sur la même ligne que Dossier, Priorité, Heure, Répétition */
-@media(min-width:701px){.ajout .l1{grid-template-columns:130px 120px 105px 180px minmax(150px,1fr)}}
-.ajout .l1 select[name=cr]{max-width:none;width:100%}
+@media(min-width:701px){.ajout .l1{grid-template-columns:150px 150px 110px 190px}}
 /* ============ Version 3.6.0 ============ */
 .ln .lib small.suivi{display:block;font-size:12px;font-style:italic;color:#6b5a2e;background:#fff8e1;border-radius:4px;padding:1px 6px;margin-top:2px;cursor:pointer;white-space:normal}
 .ln .act button.sv-on{background:#fff1b8}
@@ -1024,7 +1022,7 @@ function chargerAPropos() {
   if (c) { try { S.apropos = JSON.parse(c); majPied(); } catch (e) { /* ignoré */ } }
   transport('aProposInfos', []).then(function (r) { if (r.ok) { S.apropos = r.v; ls('bulleto_apropos', JSON.stringify(r.v)); majPied(); } });
 }
-var VERSION_CLIENT = { version: '3.8.1', date: '02/12/2026 10:50' };
+var VERSION_CLIENT = { version: '3.8.2', date: '02/12/2026 13:10' };
 function infosVersion() { var v = S.apropos; return { version: v && v.version || VERSION_CLIENT.version, date: v && v.date || VERSION_CLIENT.date, historique: v && v.historique || [] }; }
 function majPied() {
   var v = infosVersion();
@@ -1320,7 +1318,7 @@ function rendreJour() {
   h += onglets8Jours(j.date);
   var fNouv = replie('nouv');
   h += '<div class="carte nouv' + (fNouv ? ' ferme' : '') + '"><div class="nouv-titre rep" data-rep="nouv" title="Cliquer pour ' + (fNouv ? 'développer' : 'réduire') + '"><span class="chev">' + (fNouv ? '▸' : '▾') + '</span> ✎ Nouvelle ligne</div><form class="ajout" id="fAjout" autocomplete="off"' + (fNouv ? ' hidden' : '') + '>' +
-    '<div class="l1"><input name="dos" list="dlOps" placeholder="Dossier"><select name="niv" title="Priorité"><option value="">Normal</option><option value="P">★ Prio</option><option value="U">! Urgent</option><option value="A">⚠ Attention</option></select><input name="heure" type="time"><select name="rep" title="Répéter cette tâche"><option value="">↻ Pas de répétition</option><option value="JOUR">↻ Chaque jour ouvré</option><option value="SEMAINE">↻ Chaque semaine</option><option value="MOIS_JOUR">↻ Chaque mois</option><option value="AN">↻ Chaque année</option><option value="PERSO">↻ Personnalisée…</option></select><select name="cr" title="Inscrire cette tâche, avec sa date de programmation, dans la rubrique Pour action d\'un compte-rendu">' + optionsCR() + '</select></div><div class="l2"><select name="signe" title="Signe"><option value=".">. À faire</option><option value="-">- Info</option><option value="O">O RDV</option></select><input name="lib" placeholder="Écrivez ici la nouvelle ligne…" required><button class="pri">Ajouter</button></div></form>' + opsDatalist() + '</div>';
+    '<div class="l1"><input name="dos" list="dlOps" placeholder="Dossier"><select name="niv" title="Priorité"><option value="">Normal</option><option value="P">★ Prio</option><option value="U">! Urgent</option><option value="A">⚠ Attention</option></select><input name="heure" type="time"><select name="rep" title="Répéter cette tâche"><option value="">↻ Pas de répétition</option><option value="JOUR">↻ Chaque jour ouvré</option><option value="SEMAINE">↻ Chaque semaine</option><option value="MOIS_JOUR">↻ Chaque mois</option><option value="AN">↻ Chaque année</option><option value="PERSO">↻ Personnalisée…</option></select></div><div class="l2"><select name="signe" title="Signe"><option value=".">. À faire</option><option value="-">- Info</option><option value="O">O RDV</option></select><input name="lib" placeholder="Écrivez ici la nouvelle ligne…" required><button class="pri">Ajouter</button></div></form>' + opsDatalist() + '</div>';
   h += bloc('RDV', 'rdv', rdv, 'Aucun RDV.', 'rdv',
     '<label class="afficher" onclick="event.stopPropagation()"><input type="checkbox" id="j_rdvfait"' + (voirFaits ? ' checked' : '') + '> Afficher les RDV effectués' + (!voirFaits && rdvFaits.length ? ' (' + rdvFaits.length + ' masqué' + (rdvFaits.length > 1 ? 's' : '') + ')' : '') + '</label>', rdvActifs.length);
   h += bloc('À faire', 'faire', faire, 'Rien à faire ce jour.', 'faire');
@@ -1379,14 +1377,12 @@ function cablerJour() {
     e.preventDefault(); var f = e.target;
     var nv = niveauVers(f.niv.value);
     if (f.rep.value && f.signe.value === '.') return creerAvecRepetition(f, nv);
-    var crId = f.signe.value === '.' ? f.cr.value : '';
     mutAdd({ Date: S.date, Signe: f.signe.value, Libelle: f.lib.value, Dossier: f.dos.value, Prio: nv.Prio, Urgent: nv.Urgent, Attention: nv.Attention, Heure: f.heure.value }).then(function (r) {
       if (!r) return;
-      if (crId && inscrireDansCR(crId, r)) toast('Tâche inscrite dans le compte-rendu (programmée le ' + fmtCourt(r.Date) + ').', 'ok');
       chargerJour();
     });
   };
-  var f = fAj; var majRep = function () { var ok = f.signe.value === '.'; f.rep.disabled = !ok; if (!ok) f.rep.value = ''; f.cr.disabled = !ok; if (!ok) f.cr.value = ''; };
+  var f = fAj; var majRep = function () { var ok = f.signe.value === '.'; f.rep.disabled = !ok; if (!ok) f.rep.value = ''; };
   f.signe.onchange = majRep; majRep();
   var jf = $('#jFerie');
   if (jf) jf.onclick = function () {
